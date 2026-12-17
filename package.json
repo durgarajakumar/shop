@@ -1,0 +1,15 @@
+{
+  "name": "glorry-bibbles",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Glorry Bibbles — Shop Management System (Next.js + NestJS + MongoDB + Cloudinary)",
+  "scripts": {
+    "start:dev": "node scripts/dev.js",
+    "dev": "node scripts/dev.js",
+    "start": "node scripts/dev.js --prod",
+    "dev:backend": "npm --prefix backend run start:dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "build": "npm --prefix backend run build && npm --prefix frontend run build",
+    "seed": "npm --prefix backend run seed"
+  }
+}
