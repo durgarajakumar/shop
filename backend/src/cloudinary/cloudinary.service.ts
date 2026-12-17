@@ -88,7 +88,10 @@ export class CloudinaryService {
     }
 
     const safeName = `${options.publicId || Date.now()}-${originalName.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
-    const uploadDir = path.join(process.cwd(), 'uploads', folder);
+    const baseUploadsDir = process.env.VERCEL
+      ? path.join('/tmp', 'uploads')
+      : path.join(process.cwd(), 'uploads');
+    const uploadDir = path.join(baseUploadsDir, folder);
     fs.mkdirSync(uploadDir, { recursive: true });
     fs.writeFileSync(path.join(uploadDir, safeName), buffer);
     const port = this.configService.get<string>('PORT') || '4000';
@@ -123,7 +126,10 @@ export class CloudinaryService {
     }
     if (publicId.startsWith('local/')) {
       const rel = publicId.replace(/^local\//, '');
-      const fullPath = path.join(process.cwd(), 'uploads', rel);
+      const baseUploadsDir = process.env.VERCEL
+        ? path.join('/tmp', 'uploads')
+        : path.join(process.cwd(), 'uploads');
+      const fullPath = path.join(baseUploadsDir, rel);
       if (fs.existsSync(fullPath)) {
         fs.unlinkSync(fullPath);
         return { deleted: true };

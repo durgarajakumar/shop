@@ -7,6 +7,9 @@ dist/
 **/dist/
 .next/
 **/.next/
+out/
+**/out/
+public/
 *.tsbuildinfo
 
 # Environment & Secrets (NEVER commit secrets)

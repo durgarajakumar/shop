@@ -1,0 +1,16 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "outputDirectory": "public",
+  "cleanUrls": true,
+  "trailingSlash": false,
+  "rewrites": [
+    { "source": "/api", "destination": "/api/handler" },
+    { "source": "/api/:path*", "destination": "/api/handler?__path=:path*" }
+  ],
+  "functions": {
+    "api/handler.js": {
+      "maxDuration": 30,
+      "includeFiles": "backend/node_modules/pdfkit/js/data/**"
+    }
+  }
+}
