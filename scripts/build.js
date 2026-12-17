@@ -22,9 +22,16 @@ function buildTarget(dirName, extraEnv = {}) {
   });
 }
 
-buildTarget('backend');
-
+// Always ensure devDependencies are installed before nest build
+const backendDir = path.join(rootDir, 'backend');
 if (isVercel) {
+  console.log('[build] Installing backend dependencies...');
+  execSync('npm install --no-audit --no-fund', { cwd: backendDir, stdio: 'inherit' });
+  console.log('[build] Building backend...');
+  execSync('npm run build', { cwd: backendDir, stdio: 'inherit' });
+  console.log('[build] Pruning backend devDependencies for Vercel Serverless size limit...');
+  execSync('npm prune --omit=dev --no-audit --no-fund', { cwd: backendDir, stdio: 'inherit' });
+
   console.log('[build] Exporting Next.js frontend to public/ for Vercel...');
   buildTarget('frontend', { NEXT_STATIC_EXPORT: 'true' });
 
@@ -37,5 +44,6 @@ if (isVercel) {
   fs.cpSync(outDir, publicDir, { recursive: true });
   console.log('[build] Copied frontend/out -> public/ successfully.');
 } else {
+  buildTarget('backend');
   buildTarget('frontend');
 }

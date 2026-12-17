@@ -22,9 +22,16 @@ import { AppController } from './app.controller';
     MongooseModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
-      useFactory: (config: ConfigService) => ({
-        uri: config.get<string>('MONGODB_URI'),
-      }),
+      useFactory: (config: ConfigService) => {
+        const uri = config.get<string>('MONGODB_URI');
+        if (!uri) {
+          throw new Error('MONGODB_URI environment variable is not configured');
+        }
+        return {
+          uri,
+          serverSelectionTimeoutMS: 8000,
+        };
+      },
     }),
     AuditModule,
     CloudinaryModule,

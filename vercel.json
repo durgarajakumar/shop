@@ -12,7 +12,7 @@
   "functions": {
     "api/handler.js": {
       "maxDuration": 30,
-      "includeFiles": "backend/node_modules/pdfkit/js/data/**"
+      "includeFiles": "backend/{dist,node_modules}/**"
     }
   }
 }
