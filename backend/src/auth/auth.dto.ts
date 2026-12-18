@@ -24,6 +24,14 @@ export class CreateUserDto {
 
   @IsEnum(UserRole)
   role: UserRole;
+
+  @IsOptional()
+  @IsString()
+  phone?: string;
+
+  @IsOptional()
+  @IsString()
+  dateOfBirth?: string;
 }
 
 export class UpdateUserDto {
@@ -36,6 +44,14 @@ export class UpdateUserDto {
   role?: UserRole;
 
   @IsOptional()
+  @IsString()
+  phone?: string;
+
+  @IsOptional()
+  @IsString()
+  dateOfBirth?: string;
+
+  @IsOptional()
   @IsBoolean()
   isActive?: boolean;
 
@@ -43,4 +59,24 @@ export class UpdateUserDto {
   @IsString()
   @MinLength(6)
   password?: string;
+}
+
+export class SendStaffBirthdayWishDto {
+  @IsString()
+  @MinLength(2)
+  message: string;
+
+  @IsOptional()
+  @IsString()
+  channel?: 'WHATSAPP_WEB' | 'CLOUD_API';
+}
+
+export class UpdateUserContactDto {
+  @IsOptional()
+  @IsString()
+  phone?: string;
+
+  @IsOptional()
+  @IsString()
+  dateOfBirth?: string;
 }

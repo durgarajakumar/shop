@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import './globals.css';
 import { AuthProvider } from '@/lib/auth-context';
 import { ThemeProvider } from '@/lib/theme-context';
+import { LoadingProvider } from '@/lib/loading-context';
 
 export const metadata: Metadata = {
   title: 'Glorry Bibbles — Shop Management & Smart POS',
@@ -13,7 +14,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <body className="antialiased">
         <AuthProvider>
-          <ThemeProvider>{children}</ThemeProvider>
+          <ThemeProvider>
+            <LoadingProvider>{children}</LoadingProvider>
+          </ThemeProvider>
         </AuthProvider>
       </body>
     </html>

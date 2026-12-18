@@ -6,6 +6,22 @@ const API_BASE =
     ? '/api'
     : 'http://localhost:4000/api');
 
+let inFlightRequests = 0;
+const apiLoadingListeners = new Set<(count: number) => void>();
+
+function updateInFlight(delta: number) {
+  inFlightRequests = Math.max(0, inFlightRequests + delta);
+  apiLoadingListeners.forEach((cb) => cb(inFlightRequests));
+}
+
+export function subscribeApiInFlight(cb: (count: number) => void): () => void {
+  apiLoadingListeners.add(cb);
+  cb(inFlightRequests);
+  return () => {
+    apiLoadingListeners.delete(cb);
+  };
+}
+
 export function getAuthToken(): string | null {
   if (typeof window === 'undefined') return null;
   return localStorage.getItem('gb_token');
@@ -19,7 +35,7 @@ export function setAuthToken(token: string | null) {
 
 export async function apiFetch<T = any>(
   path: string,
-  options: RequestInit & { raw?: boolean } = {},
+  options: RequestInit & { raw?: boolean; silent?: boolean } = {},
 ): Promise<T> {
   const token = getAuthToken();
   const headers = new Headers(options.headers || {});
@@ -31,27 +47,47 @@ export async function apiFetch<T = any>(
     headers.set('Authorization', `Bearer ${token}`);
   }
 
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers,
-  });
+  const track = !options.silent;
+  if (track) updateInFlight(1);
 
-  if (!res.ok) {
-    let errMsg = `Request failed (${res.status})`;
-    try {
-      const data = await res.json();
-      errMsg = Array.isArray(data.message) ? data.message.join(', ') : data.message || errMsg;
-    } catch {
-      // ignore parse error
+  try {
+    const res = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      headers,
+    });
+
+    if (!res.ok) {
+      let errMsg = `Request failed (${res.status})`;
+      try {
+        const data = await res.json();
+        errMsg = Array.isArray(data.message) ? data.message.join(', ') : data.message || errMsg;
+      } catch {
+        // ignore parse error
+      }
+      throw new Error(errMsg);
     }
-    throw new Error(errMsg);
-  }
 
-  if (options.raw) {
-    return res as unknown as T;
-  }
+    if (options.raw) {
+      return res as unknown as T;
+    }
 
-  return res.json();
+    return res.json();
+  } finally {
+    if (track) updateInFlight(-1);
+  }
+}
+
+export async function downloadWithAuth(path: string, filename: string) {
+  const res = await apiFetch<Response>(path, { raw: true });
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
 }
 
 export async function uploadFileToBackend(file: File, folder: 'products' | 'receipts' | 'logos' | 'general') {

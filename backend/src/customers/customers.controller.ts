@@ -1,6 +1,7 @@
-import { Controller, Get, Post, Patch, Body, Param, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Body, Param, Query, Res, UseGuards } from '@nestjs/common';
+import { Response } from 'express';
 import { CustomersService } from './customers.service';
-import { BroadcastOfferDto, CollectDueDto, CreateCustomerDto, UpdateCustomerDto } from './customers.dto';
+import { BroadcastOfferDto, CollectDueDto, CreateCustomerDto, SendBirthdayWishDto, UpdateCustomerDto } from './customers.dto';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -15,6 +16,18 @@ export class CustomersController {
   @Get()
   findAll(@Query('search') search?: string) {
     return this.customersService.findAll(search);
+  }
+
+  @Get('export/excel')
+  async exportExcel(@Res() res: Response) {
+    const buffer = await this.customersService.exportCustomersExcel();
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    res.set({
+      'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Content-Disposition': `attachment; filename="glorry-bibbles-customers-${dateStamp}.xlsx"`,
+      'Content-Length': buffer.length,
+    });
+    res.end(buffer);
   }
 
   @Get('lookup')
@@ -51,6 +64,16 @@ export class CustomersController {
     @CurrentUser() actor: AuthUser,
   ) {
     return this.customersService.markBirthdayDone(id, targetYear, actor);
+  }
+
+  @Post(':id/birthday-wish')
+  @Roles(UserRole.ADMIN, UserRole.STAFF)
+  sendBirthdayWish(
+    @Param('id') id: string,
+    @Body() dto: SendBirthdayWishDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.customersService.sendBirthdayWish(id, dto, actor);
   }
 
   @Get(':id')

@@ -102,3 +102,13 @@ export class BroadcastOfferDto {
   @IsString({ each: true })
   customerIds?: string[];
 }
+
+export class SendBirthdayWishDto {
+  @IsString()
+  @MinLength(2)
+  message: string;
+
+  @IsOptional()
+  @IsString()
+  channel?: 'WHATSAPP_WEB' | 'CLOUD_API';
+}

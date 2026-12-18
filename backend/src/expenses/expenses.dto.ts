@@ -9,6 +9,14 @@ export class CreateExpenseDto {
   @IsString()
   category: string;
 
+  @IsOptional()
+  @IsString()
+  subcategory?: string;
+
+  @IsOptional()
+  @IsString()
+  vendor?: string;
+
   @Type(() => Number)
   @IsNumber()
   @Min(0)
@@ -16,6 +24,42 @@ export class CreateExpenseDto {
 
   @IsEnum(ExpensePaymentMethod)
   paymentMethod: ExpensePaymentMethod;
+
+  @IsOptional()
+  @IsString()
+  description?: string;
+
+  @IsOptional()
+  @IsString()
+  receiptUrl?: string;
+}
+
+export class UpdateExpenseDto {
+  @IsOptional()
+  @IsDateString()
+  date?: string;
+
+  @IsOptional()
+  @IsString()
+  category?: string;
+
+  @IsOptional()
+  @IsString()
+  subcategory?: string;
+
+  @IsOptional()
+  @IsString()
+  vendor?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  amount?: number;
+
+  @IsOptional()
+  @IsEnum(ExpensePaymentMethod)
+  paymentMethod?: ExpensePaymentMethod;
 
   @IsOptional()
   @IsString()

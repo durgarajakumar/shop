@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -22,13 +22,12 @@ import {
   PanelLeftOpen,
   Bell,
   Cake,
-  CheckCircle2,
-  MessageCircle,
-  Send,
+  Loader2,
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useAuth, UserRole } from '@/lib/auth-context';
 import { useTheme } from '@/lib/theme-context';
+import { useGlobalLoading } from '@/lib/loading-context';
 
 interface NavItem {
   href: string;
@@ -43,7 +42,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/inventory', label: 'Inventory & Suppliers', icon: Boxes, roles: ['ADMIN', 'STAFF', 'AUDITOR'] },
   { href: '/billing', label: 'Billing & Smart POS', icon: ReceiptIndianRupee, roles: ['ADMIN', 'STAFF', 'AUDITOR'] },
   { href: '/customers', label: 'Customers & Khata', icon: Users, roles: ['ADMIN', 'STAFF', 'AUDITOR'] },
-  { href: '/messaging', label: 'Bulk Messaging', icon: Send, roles: ['ADMIN', 'STAFF', 'AUDITOR'] },
+  { href: '/people', label: 'Customer & Staff Details', icon: Cake, roles: ['ADMIN', 'STAFF', 'AUDITOR'] },
   { href: '/expenses', label: 'Expenses & Cash', icon: Wallet, roles: ['ADMIN', 'STAFF', 'AUDITOR'] },
   { href: '/reports', label: 'Auditor Reports', icon: FileBarChart2, roles: ['ADMIN', 'AUDITOR'] },
   { href: '/settings', label: 'Users & Settings', icon: Settings, roles: ['ADMIN', 'AUDITOR'] },
@@ -60,6 +59,7 @@ export function AppShell({
 }) {
   const { user, loading, logout } = useAuth();
   const { shopSettings } = useTheme();
+  const { showTopBar, showMainLoader, isNavigating, startNavigation } = useGlobalLoading();
   const pathname = usePathname();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -67,12 +67,12 @@ export function AppShell({
   const [globalSearch, setGlobalSearch] = useState('');
   const [birthdays, setBirthdays] = useState<any[]>([]);
   const [notifOpen, setNotifOpen] = useState(false);
-  const [bdayOfferText, setBdayOfferText] = useState('10% Birthday Special Offer');
+  const notifRef = useRef<HTMLDivElement>(null);
 
   const loadBirthdays = React.useCallback(async () => {
     if (!user) return;
     try {
-      const list = await apiFetch<any[]>('/customers/birthdays/upcoming?days=3');
+      const list = await apiFetch<any[]>('/customers/birthdays/upcoming?days=3', { silent: true });
       setBirthdays(list || []);
     } catch {
       // ignore
@@ -83,34 +83,21 @@ export function AppShell({
     if (user) loadBirthdays();
   }, [user, loadBirthdays]);
 
-  const sendBirthdayWhatsApp = (entry: any) => {
-    const cust = entry.customer;
-    const digits = (cust.phone || '').replace(/\D/g, '');
-    const waPhone = digits.length === 10 ? `91${digits}` : digits;
-    const dayText =
-      entry.daysUntil === 0
-        ? 'today'
-        : entry.daysUntil === 1
-        ? 'tomorrow'
-        : `on ${entry.birthdayDate}`;
-    const msg = [
-      `Happy Birthday in advance, ${cust.name}! 🎉🎂`,
-      `Warm wishes from *${shopSettings.shopName || 'Glorry Bibbles'}* as you celebrate ${dayText}!`,
-      `🎁 Special Gift for You: Enjoy *${bdayOfferText}* on your next visit!`,
-      `Visit us soon & show this message to claim your offer.`,
-    ].join('\n');
-    const url = waPhone
-      ? `https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}`
-      : `https://wa.me/?text=${encodeURIComponent(msg)}`;
-    window.open(url, '_blank');
-  };
+  useEffect(() => {
+    if (!notifOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
+        setNotifOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [notifOpen]);
 
-  const markBirthdayDone = async (entry: any) => {
-    await apiFetch(`/customers/${entry.customer._id}/birthday-done`, {
-      method: 'POST',
-      body: JSON.stringify({ targetYear: entry.targetYear }),
-    });
-    setBirthdays((prev) => prev.filter((b) => b.customer._id !== entry.customer._id));
+  const handleBirthdayCustomerClick = (customerId: string) => {
+    setNotifOpen(false);
+    startNavigation(`/customers?customerId=${customerId}`);
+    router.push(`/customers?customerId=${encodeURIComponent(customerId)}`);
   };
 
   useEffect(() => {
@@ -151,12 +138,27 @@ export function AppShell({
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (globalSearch.trim()) {
-      router.push(`/products?search=${encodeURIComponent(globalSearch.trim())}`);
+      const target = `/products?search=${encodeURIComponent(globalSearch.trim())}`;
+      startNavigation(target);
+      router.push(target);
     }
   };
 
   return (
-    <div className="min-h-screen flex bg-[var(--bg-canvas)] text-[#0F172A]">
+    <div className="h-screen overflow-hidden flex bg-[var(--bg-canvas)] text-[#0F172A] print:h-auto print:overflow-visible">
+      {/* Global Sleek Top Progress Bar */}
+      {showTopBar && (
+        <div
+          aria-hidden="true"
+          className="no-print fixed top-0 left-0 right-0 z-[100] h-1 bg-slate-200/80 overflow-hidden pointer-events-none"
+        >
+          <div
+            style={{ backgroundColor: shopSettings.accentColor || '#0D9488' }}
+            className="h-full w-1/2 rounded-r-full gb-top-progress-bar shadow-sm"
+          />
+        </div>
+      )}
+
       {/* Mobile Drawer Backdrop */}
       {mobileOpen && (
         <div
@@ -165,10 +167,10 @@ export function AppShell({
         />
       )}
 
-      {/* Collapsible Left Primary Sidebar */}
+      {/* Fixed Left Primary Sidebar (Independent of Main Page Scroll) */}
       <aside
         style={{ backgroundColor: shopSettings.primaryColor || '#0F172A' }}
-        className={`no-print fixed lg:static inset-y-0 left-0 z-50 text-white flex flex-col transition-all duration-200 shrink-0 ${
+        className={`no-print fixed lg:static inset-y-0 left-0 z-50 text-white flex flex-col transition-all duration-200 shrink-0 h-screen ${
           collapsed ? 'w-20' : 'w-64'
         } ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
       >
@@ -286,10 +288,10 @@ export function AppShell({
         </div>
       </aside>
 
-      {/* Main Workspace */}
-      <div className="flex-1 flex flex-col min-w-0">
-        {/* Top Bar */}
-        <header className="no-print bg-white border-b border-slate-200 px-4 lg:px-6 py-3 flex items-center justify-between gap-4 sticky top-0 z-30">
+      {/* Main Workspace (Independent Vertical Scroll Container) */}
+      <div className="flex-1 h-screen overflow-y-auto flex flex-col min-w-0 relative print:h-auto print:overflow-visible">
+        {/* Top Bar (Scrolls naturally with page so sticky Search Bars anchor cleanly at top: 0) */}
+        <header className="no-print bg-white border-b border-slate-200 px-4 lg:px-6 py-3 flex items-center justify-between gap-4 relative z-30 shrink-0">
           <div className="flex items-center gap-3">
             <button
               className="lg:hidden p-2 rounded-lg border border-slate-200 text-slate-700"
@@ -322,8 +324,8 @@ export function AppShell({
               />
             </form>
 
-            {/* Birthday Notification Bell Next to Search */}
-            <div className="relative">
+            {/* Minimal Birthday Notification Bell Next to Search */}
+            <div className="relative" ref={notifRef}>
               <button
                 type="button"
                 onClick={() => {
@@ -345,15 +347,16 @@ export function AppShell({
               </button>
 
               {notifOpen && (
-                <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-xl bg-white border border-slate-200 shadow-xl z-50 overflow-hidden">
-                  <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+                <div className="absolute right-0 mt-2 w-64 rounded-xl bg-white border border-slate-200 shadow-xl z-50 overflow-hidden">
+                  <div className="px-3.5 py-2.5 border-b border-slate-100 flex items-center justify-between bg-slate-50">
                     <div className="flex items-center gap-2">
                       <Cake className="w-4 h-4 text-[var(--color-accent)]" />
                       <span className="text-xs font-bold text-[#0F172A]">
-                        Birthday Reminders (Next 3 Days)
+                        Upcoming Birthdays
                       </span>
                     </div>
                     <button
+                      type="button"
                       onClick={() => setNotifOpen(false)}
                       className="text-xs text-slate-400 hover:text-slate-700"
                     >
@@ -361,74 +364,21 @@ export function AppShell({
                     </button>
                   </div>
 
-                  {birthdays.length > 0 && (
-                    <div className="px-4 py-2 border-b border-slate-100 bg-teal-50/40">
-                      <label className="block text-[10px] font-semibold text-slate-500 mb-1">
-                        Birthday Offer Message:
-                      </label>
-                      <input
-                        type="text"
-                        value={bdayOfferText}
-                        onChange={(e) => setBdayOfferText(e.target.value)}
-                        className="w-full rounded border border-slate-200 bg-white px-2.5 py-1 text-xs text-[#0F172A]"
-                      />
-                    </div>
-                  )}
-
-                  <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
+                  <div className="max-h-72 overflow-y-auto divide-y divide-slate-100">
                     {birthdays.length === 0 ? (
-                      <div className="px-4 py-8 text-center text-xs text-slate-500">
-                        No pending customer birthdays in the next 3 days!
+                      <div className="px-4 py-6 text-center text-xs text-slate-500">
+                        No upcoming customer birthdays
                       </div>
                     ) : (
                       birthdays.map((entry) => (
-                        <div key={entry.customer._id} className="p-3.5 space-y-2 hover:bg-slate-50/60">
-                          <div className="flex items-start justify-between gap-2">
-                            <div>
-                              <div className="text-xs font-bold text-[#0F172A]">
-                                {entry.customer.name}
-                              </div>
-                              <div className="text-[11px] text-slate-500">
-                                {entry.customer.phone} &bull; DOB: {entry.birthdayDate}
-                              </div>
-                            </div>
-                            <span
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                                entry.daysUntil === 0
-                                  ? 'bg-rose-100 text-rose-700'
-                                  : 'bg-amber-100 text-amber-700'
-                              }`}
-                            >
-                              {entry.daysUntil === 0
-                                ? 'Today!'
-                                : entry.daysUntil === 1
-                                ? 'Tomorrow'
-                                : `In ${entry.daysUntil} days`}
-                            </span>
-                          </div>
-
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => sendBirthdayWhatsApp(entry)}
-                              style={{ backgroundColor: shopSettings.accentColor || '#0D9488' }}
-                              className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-white text-[11px] font-medium hover:opacity-90"
-                            >
-                              <MessageCircle className="w-3.5 h-3.5" />
-                              <span>Wish + Send Offer</span>
-                            </button>
-                            {user.role !== 'AUDITOR' && (
-                              <button
-                                type="button"
-                                onClick={() => markBirthdayDone(entry)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-emerald-50 hover:border-emerald-300 text-emerald-700 text-[11px] font-semibold"
-                              >
-                                <CheckCircle2 className="w-3.5 h-3.5" />
-                                <span>Done</span>
-                              </button>
-                            )}
-                          </div>
-                        </div>
+                        <button
+                          key={entry.customer._id}
+                          type="button"
+                          onClick={() => handleBirthdayCustomerClick(entry.customer._id)}
+                          className="w-full text-left px-4 py-2.5 text-sm font-medium text-[#0F172A] hover:bg-teal-50 hover:text-[var(--color-accent)] transition-colors truncate block"
+                        >
+                          {entry.customer.name}
+                        </button>
                       ))
                     )}
                   </div>
@@ -449,7 +399,35 @@ export function AppShell({
           </div>
         </header>
 
-        <main className="flex-1 p-4 lg:p-6 max-w-[1440px] w-full mx-auto">{children}</main>
+        <main className="flex-1 p-4 lg:p-6 max-w-[1440px] w-full mx-auto relative">
+          {showMainLoader && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="no-print absolute inset-0 z-40 bg-slate-50/80 backdrop-blur-[2px] flex flex-col items-center justify-start pt-24 px-4"
+            >
+              <div className="bg-white border border-slate-200 shadow-lg rounded-2xl px-6 py-5 flex flex-col items-center gap-3 w-full max-w-sm">
+                <Loader2
+                  style={{ color: shopSettings.accentColor || '#0D9488' }}
+                  className="w-8 h-8 animate-spin"
+                />
+                <div className="text-center space-y-1">
+                  <div className="text-sm font-semibold text-[#0F172A]">
+                    {isNavigating ? 'Loading page...' : 'Syncing shop data...'}
+                  </div>
+                  <div className="text-xs text-slate-500">
+                    Please wait while data loads
+                  </div>
+                </div>
+                <div className="w-full space-y-2 pt-1">
+                  <div className="h-2.5 bg-slate-200 rounded-full animate-pulse w-3/4 mx-auto" />
+                  <div className="h-2.5 bg-slate-100 rounded-full animate-pulse w-1/2 mx-auto" />
+                </div>
+              </div>
+            </div>
+          )}
+          {children}
+        </main>
       </div>
     </div>
   );

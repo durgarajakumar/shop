@@ -23,6 +23,12 @@ export class Customer {
   @Prop({ type: Number, default: null })
   birthdayWishedYear: number | null;
 
+  @Prop({ default: '', trim: true })
+  birthdayWishedDate: string;
+
+  @Prop({ type: Date, default: null })
+  birthdayWishedAt: Date | null;
+
   @Prop({ default: true })
   marketingConsent: boolean;
 

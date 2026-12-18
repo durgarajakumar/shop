@@ -49,7 +49,14 @@ export default function SettingsPage() {
   const [uploadingLogo, setUploadingLogo] = useState(false);
 
   const [userModalOpen, setUserModalOpen] = useState(false);
-  const [userForm, setUserForm] = useState({ name: '', email: '', password: '', role: 'STAFF' });
+  const [userForm, setUserForm] = useState({
+    name: '',
+    email: '',
+    password: '',
+    role: 'STAFF',
+    phone: '',
+    dateOfBirth: '',
+  });
 
   const loadAll = useCallback(async () => {
     const [sett, logs, cloud] = await Promise.all([
@@ -157,7 +164,7 @@ export default function SettingsPage() {
     try {
       await apiFetch('/auth/users', { method: 'POST', body: JSON.stringify(userForm) });
       setUserModalOpen(false);
-      setUserForm({ name: '', email: '', password: '', role: 'STAFF' });
+      setUserForm({ name: '', email: '', password: '', role: 'STAFF', phone: '', dateOfBirth: '' });
       await loadAll();
     } catch (err: any) {
       alert(err.message);
@@ -579,6 +586,8 @@ export default function SettingsPage() {
         <form onSubmit={handleCreateUser} className="space-y-3">
           <Input label="Full Name" required value={userForm.name} onChange={(e) => setUserForm({ ...userForm, name: e.target.value })} />
           <Input label="Email" type="email" required value={userForm.email} onChange={(e) => setUserForm({ ...userForm, email: e.target.value })} />
+          <Input label="Phone / WhatsApp (Optional)" value={userForm.phone} onChange={(e) => setUserForm({ ...userForm, phone: e.target.value })} />
+          <Input label="Date of Birth (Optional)" type="date" value={userForm.dateOfBirth} onChange={(e) => setUserForm({ ...userForm, dateOfBirth: e.target.value })} />
           <Input label="Password (min 6 chars)" type="password" minLength={6} required value={userForm.password} onChange={(e) => setUserForm({ ...userForm, password: e.target.value })} />
           <Select label="Role" value={userForm.role} onChange={(e) => setUserForm({ ...userForm, role: e.target.value })}>
             <option value="STAFF">STAFF (POS &amp; Inventory)</option>

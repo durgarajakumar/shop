@@ -2,16 +2,21 @@ import { Injectable, NotFoundException, BadRequestException } from '@nestjs/comm
 import { InjectModel } from '@nestjs/mongoose';
 import { ConfigService } from '@nestjs/config';
 import { Model, Types } from 'mongoose';
+import * as ExcelJS from 'exceljs';
 import { Customer, CustomerDocument } from '../schemas/customer.schema';
 import { Invoice, InvoiceDocument, PaymentStatus } from '../schemas/invoice.schema';
 import { OfferCampaign, OfferCampaignDocument } from '../schemas/offer-campaign.schema';
 import { Setting, SettingDocument } from '../schemas/setting.schema';
-import { BroadcastOfferDto, CollectDueDto, CreateCustomerDto, UpdateCustomerDto } from './customers.dto';
+import { BroadcastOfferDto, CollectDueDto, CreateCustomerDto, SendBirthdayWishDto, UpdateCustomerDto } from './customers.dto';
 import { AuditService } from '../audit/audit.service';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 
 function normalizeDigits(phone: string): string {
   return (phone || '').replace(/\D/g, '');
+}
+
+function getTodayYmd(): string {
+  return new Date().toISOString().slice(0, 10);
 }
 
 @Injectable()
@@ -25,13 +30,47 @@ export class CustomersService {
     private auditService: AuditService,
   ) {}
 
-  findAll(search?: string) {
+  async findAll(search?: string) {
     const filter: Record<string, any> = {};
     if (search?.trim()) {
       const regex = new RegExp(search.trim(), 'i');
-      filter.$or = [{ name: regex }, { phone: regex }, { email: regex }];
+      filter.$or = [{ name: regex }, { phone: regex }, { email: regex }, { address: regex }];
     }
-    return this.customerModel.find(filter).sort({ totalDueBalance: -1, createdAt: -1 }).lean();
+    const [customers, spendAgg] = await Promise.all([
+      this.customerModel.find(filter).sort({ totalDueBalance: -1, createdAt: -1 }).lean(),
+      this.invoiceModel.aggregate([
+        { $match: { isCancelled: false, customerId: { $ne: null } } },
+        {
+          $group: {
+            _id: '$customerId',
+            totalSpent: { $sum: '$grandTotal' },
+            invoiceCount: { $sum: 1 },
+            lastPurchaseDate: { $max: '$createdAt' },
+          },
+        },
+      ]),
+    ]);
+
+    const spendMap = new Map<string, { totalSpent: number; invoiceCount: number; lastPurchaseDate: Date | null }>();
+    for (const row of spendAgg) {
+      if (row._id) {
+        spendMap.set(row._id.toString(), {
+          totalSpent: Number((row.totalSpent || 0).toFixed(2)),
+          invoiceCount: row.invoiceCount || 0,
+          lastPurchaseDate: row.lastPurchaseDate || null,
+        });
+      }
+    }
+
+    return customers.map((c: any) => {
+      const stats = spendMap.get(c._id.toString());
+      return {
+        ...c,
+        totalSpent: stats?.totalSpent || 0,
+        invoiceCount: stats?.invoiceCount || 0,
+        lastPurchaseDate: stats?.lastPurchaseDate || null,
+      };
+    });
   }
 
   async lookupByPhone(phoneQuery: string) {
@@ -134,7 +173,10 @@ export class CustomersService {
     if (!customer) throw new NotFoundException('Customer not found');
 
     const year = targetYear || new Date().getFullYear();
+    const todayStr = getTodayYmd();
     customer.birthdayWishedYear = year;
+    customer.birthdayWishedDate = todayStr;
+    customer.birthdayWishedAt = new Date();
     await customer.save();
 
     await this.auditService.log({
@@ -143,10 +185,151 @@ export class CustomersService {
       action: 'BIRTHDAY_WISH_OFFER_DONE',
       entity: 'Customer',
       entityId: id,
-      newValue: { name: customer.name, phone: customer.phone, wishedYear: year },
+      newValue: { name: customer.name, phone: customer.phone, wishedYear: year, wishedDate: todayStr },
     });
 
-    return { done: true, customerId: id, birthdayWishedYear: year };
+    return { done: true, customerId: id, birthdayWishedYear: year, birthdayWishedDate: todayStr };
+  }
+
+  async sendBirthdayWish(id: string, dto: SendBirthdayWishDto, actor: AuthUser) {
+    const customer = await this.customerModel.findById(id);
+    if (!customer) throw new NotFoundException('Customer not found');
+
+    const todayStr = getTodayYmd();
+    const currentYear = new Date().getFullYear();
+    const digits = normalizeDigits(customer.phone);
+    const waPhone = digits.length === 10 ? `91${digits}` : digits;
+
+    const token = this.configService.get<string>('WHATSAPP_CLOUD_TOKEN')?.trim();
+    const phoneNumberId = this.configService.get<string>('WHATSAPP_PHONE_NUMBER_ID')?.trim();
+    const useCloudApi = dto.channel === 'CLOUD_API' && Boolean(token && phoneNumberId);
+
+    if (dto.channel === 'CLOUD_API' && (!token || !phoneNumberId)) {
+      throw new BadRequestException('WhatsApp Cloud API credentials are not configured on the server');
+    }
+
+    if (useCloudApi) {
+      if (waPhone.length < 10) {
+        throw new BadRequestException('Customer does not have a valid mobile number for WhatsApp Cloud API');
+      }
+      const resp = await fetch(`https://graph.facebook.com/v21.0/${phoneNumberId}/messages`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          messaging_product: 'whatsapp',
+          to: waPhone,
+          type: 'text',
+          text: { body: dto.message.trim() },
+        }),
+      });
+      if (!resp.ok) {
+        const errBody = await resp.text();
+        throw new BadRequestException(`WhatsApp API error: ${errBody.slice(0, 180)}`);
+      }
+    }
+
+    customer.birthdayWishedYear = currentYear;
+    customer.birthdayWishedDate = todayStr;
+    customer.birthdayWishedAt = new Date();
+    await customer.save();
+
+    await this.auditService.log({
+      userId: actor.userId,
+      userName: actor.name,
+      action: 'CUSTOMER_BIRTHDAY_WISH_SENT',
+      entity: 'Customer',
+      entityId: id,
+      newValue: {
+        name: customer.name,
+        phone: customer.phone,
+        channel: useCloudApi ? 'CLOUD_API' : 'WHATSAPP_WEB',
+        wishedDate: todayStr,
+      },
+    });
+
+    return {
+      sent: true,
+      mode: useCloudApi ? 'CLOUD_API' : 'WHATSAPP_WEB',
+      wishedDate: todayStr,
+      customer,
+    };
+  }
+
+  async exportCustomersExcel(): Promise<Buffer> {
+    const customers = await this.findAll();
+    const workbook = new ExcelJS.Workbook();
+    workbook.creator = 'Glorry Bibbles Shop Management System';
+    const sheet = workbook.addWorksheet('Customers');
+
+    const columns = [
+      { header: 'Customer Name', key: 'name', width: 26 },
+      { header: 'Phone Number', key: 'phone', width: 18 },
+      { header: 'Email', key: 'email', width: 28 },
+      { header: 'Address', key: 'address', width: 32 },
+      { header: 'Date of Birth', key: 'dateOfBirth', width: 15 },
+      { header: 'Birthday Wish Status', key: 'wishStatus', width: 20 },
+      { header: 'Marketing Consent', key: 'consent', width: 18 },
+      { header: 'Total Orders', key: 'invoiceCount', width: 14 },
+      { header: 'Total Spent (INR)', key: 'totalSpent', width: 18 },
+      { header: 'Due Balance (INR)', key: 'totalDueBalance', width: 18 },
+      { header: 'Last Purchase Date', key: 'lastPurchaseDate', width: 18 },
+      { header: 'Joined Date', key: 'createdAt', width: 16 },
+    ];
+    sheet.columns = columns;
+
+    const headerRow = sheet.getRow(1);
+    headerRow.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 11 };
+    headerRow.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F172A' } };
+    headerRow.alignment = { vertical: 'middle', horizontal: 'left' };
+    headerRow.height = 24;
+
+    const todayStr = getTodayYmd();
+    const fmtDate = (val: any) => {
+      if (!val) return '';
+      const d = new Date(val);
+      return Number.isNaN(d.getTime()) ? String(val) : d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+    };
+
+    const rowsData = customers.map((c: any) => {
+      const wishedToday = c.birthdayWishedDate === todayStr;
+      return {
+        name: c.name || '',
+        phone: c.phone || '',
+        email: c.email || '',
+        address: c.address || '',
+        dateOfBirth: c.dateOfBirth ? fmtDate(c.dateOfBirth) : '',
+        wishStatus: wishedToday ? 'Wish Sent Today' : c.birthdayWishedDate ? `Last Sent ${c.birthdayWishedDate}` : 'Not Sent',
+        consent: c.optedOut || c.marketingConsent === false ? 'Opted Out' : 'Opted In',
+        invoiceCount: Number(c.invoiceCount || 0),
+        totalSpent: Number(c.totalSpent || 0),
+        totalDueBalance: Number(c.totalDueBalance || 0),
+        lastPurchaseDate: fmtDate(c.lastPurchaseDate),
+        createdAt: fmtDate(c.createdAt),
+      };
+    });
+
+    sheet.addRows(rowsData);
+
+    // Format INR currency columns & auto-adjust widths
+    sheet.getColumn('totalSpent').numFmt = '"₹"#,##0.00';
+    sheet.getColumn('totalDueBalance').numFmt = '"₹"#,##0.00';
+    sheet.getColumn('invoiceCount').numFmt = '#,##0';
+
+    sheet.columns.forEach((col) => {
+      let maxLen = String(col.header || '').length;
+      col.eachCell?.({ includeEmpty: false }, (cell) => {
+        const len = String(cell.value ?? '').length;
+        if (len > maxLen) maxLen = len;
+      });
+      col.width = Math.min(Math.max(maxLen + 4, 14), 48);
+    });
+
+    sheet.views = [{ state: 'frozen', ySplit: 1 }];
+    const buffer = await workbook.xlsx.writeBuffer();
+    return Buffer.from(buffer);
   }
 
   async findOneWithHistory(id: string) {

@@ -7,6 +7,7 @@ export enum ExpensePaymentMethod {
   CASH = 'CASH',
   UPI = 'UPI',
   BANK = 'BANK',
+  CARD = 'CARD',
 }
 
 @Schema({ collection: 'expenses', timestamps: { createdAt: 'createdAt', updatedAt: 'updatedAt' } })
@@ -16,6 +17,12 @@ export class Expense {
 
   @Prop({ required: true, trim: true })
   category: string;
+
+  @Prop({ default: '', trim: true })
+  subcategory: string;
+
+  @Prop({ default: '', trim: true })
+  vendor: string;
 
   @Prop({ required: true, min: 0 })
   amount: number;

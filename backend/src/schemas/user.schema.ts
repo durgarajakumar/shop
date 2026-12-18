@@ -23,6 +23,21 @@ export class User {
   @Prop({ type: String, enum: Object.values(UserRole), default: UserRole.STAFF })
   role: UserRole;
 
+  @Prop({ default: '', trim: true })
+  phone: string;
+
+  @Prop({ default: '', trim: true })
+  dateOfBirth: string;
+
+  @Prop({ type: Number, default: null })
+  birthdayWishedYear: number | null;
+
+  @Prop({ default: '', trim: true })
+  birthdayWishedDate: string;
+
+  @Prop({ type: Date, default: null })
+  birthdayWishedAt: Date | null;
+
   @Prop({ default: true })
   isActive: boolean;
 
