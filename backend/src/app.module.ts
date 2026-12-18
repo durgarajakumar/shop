@@ -14,6 +14,7 @@ import { ExpensesModule } from './expenses/expenses.module';
 import { ReportsModule } from './reports/reports.module';
 import { SettingsModule } from './settings/settings.module';
 import { MessagingModule } from './messaging/messaging.module';
+import { SearchModule } from './search/search.module';
 import { AppController } from './app.controller';
 
 @Module({
@@ -46,6 +47,7 @@ import { AppController } from './app.controller';
     ReportsModule,
     SettingsModule,
     MessagingModule,
+    SearchModule,
   ],
   controllers: [AppController],
 })

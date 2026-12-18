@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import {
   Plus,
   Search,
@@ -19,8 +20,11 @@ import { ProductImage } from '@/components/ProductImage';
 import { apiFetch, formatINR, uploadFileToBackend } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 
-export default function ProductsPage() {
+function ProductsContent() {
   const { user } = useAuth();
+  const searchParams = useSearchParams();
+  const urlSearch = searchParams.get('search');
+  const urlProductId = searchParams.get('productId');
   const canEdit = user?.role === 'ADMIN' || user?.role === 'STAFF';
 
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
@@ -28,6 +32,7 @@ export default function ProductsPage() {
   const [categories, setCategories] = useState<any[]>([]);
   const [suppliers, setSuppliers] = useState<any[]>([]);
   const [search, setSearch] = useState('');
+  const [highlightedProductId, setHighlightedProductId] = useState<string | null>(null);
   const [selectedCat, setSelectedCat] = useState('');
   const [loading, setLoading] = useState(true);
 
@@ -81,6 +86,18 @@ export default function ProductsPage() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    if (urlSearch !== null) {
+      setSearch(urlSearch);
+    }
+  }, [urlSearch]);
+
+  useEffect(() => {
+    if (urlProductId) {
+      setHighlightedProductId(urlProductId);
+    }
+  }, [urlProductId]);
 
   const activeCategories = categories.filter((c) => c.isActive);
 
@@ -347,8 +364,14 @@ export default function ProductsPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
             {products.map((p) => {
               const low = p.stockQty <= p.reorderLevel;
+              const isHighlighted = highlightedProductId === p._id;
               return (
-                <Card key={p._id} className="overflow-hidden flex flex-col hover:shadow-md transition-shadow">
+                <Card
+                  key={p._id}
+                  className={`overflow-hidden flex flex-col hover:shadow-md transition-shadow ${
+                    isHighlighted ? 'ring-2 ring-[var(--color-accent)] bg-teal-50/40' : ''
+                  }`}
+                >
                   <div className="p-3 bg-slate-50/70 border-b border-slate-100">
                     <ProductImage
                       src={p.imageUrl}
@@ -754,5 +777,19 @@ export default function ProductsPage() {
         </div>
       </Modal>
     </AppShell>
+  );
+}
+
+export default function ProductsPage() {
+  return (
+    <Suspense
+      fallback={
+        <AppShell title="Products & Categories">
+          <div className="py-12 text-center text-sm text-slate-500">Loading products...</div>
+        </AppShell>
+      }
+    >
+      <ProductsContent />
+    </Suspense>
   );
 }

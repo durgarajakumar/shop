@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import {
   Plus,
   Upload,
@@ -143,8 +144,10 @@ function getPayeeName(exp: any): string {
   return (exp.vendor || exp.createdBy?.name || 'General Store').trim();
 }
 
-export default function ExpensesPage() {
+function ExpensesContent() {
   const { user } = useAuth();
+  const searchParams = useSearchParams();
+  const urlSearch = searchParams.get('search');
   const canEdit = user?.role === 'ADMIN' || user?.role === 'STAFF';
 
   const [tab, setTab] = useState<'expenses' | 'cash'>('expenses');
@@ -228,6 +231,13 @@ export default function ExpensesPage() {
   useEffect(() => {
     loadCashSummary();
   }, [loadCashSummary]);
+
+  useEffect(() => {
+    if (urlSearch !== null) {
+      setTab('expenses');
+      setLedgerSearch(urlSearch);
+    }
+  }, [urlSearch]);
 
   const availableCategories = useMemo(() => {
     const set = new Set<string>(categories);
@@ -1535,5 +1545,19 @@ export default function ExpensesPage() {
         </form>
       </Modal>
     </AppShell>
+  );
+}
+
+export default function ExpensesPage() {
+  return (
+    <Suspense
+      fallback={
+        <AppShell title="Expenses & Power BI Analytics">
+          <div className="py-12 text-center text-sm text-slate-500">Loading expenses analytics...</div>
+        </AppShell>
+      }
+    >
+      <ExpensesContent />
+    </Suspense>
   );
 }

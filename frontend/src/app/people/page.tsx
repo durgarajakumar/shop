@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import {
   Cake,
   CheckCircle2,
@@ -69,9 +70,12 @@ function getBirthdayInfo(dobStr: string) {
   return { hasDob: true, daysUntil, displayDate, badgeText: displayDate, tone: 'navy' as const };
 }
 
-export default function CustomerAndStaffDetailsPage() {
+function CustomerAndStaffDetailsContent() {
   const { user } = useAuth();
   const { shopSettings } = useTheme();
+  const searchParams = useSearchParams();
+  const urlTab = searchParams.get('tab');
+  const urlSearch = searchParams.get('search');
   const canSend = user?.role === 'ADMIN' || user?.role === 'STAFF';
 
   const [tab, setTab] = useState<'customers' | 'staff'>('customers');
@@ -111,6 +115,15 @@ export default function CustomerAndStaffDetailsPage() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    if (urlTab === 'staff' || urlTab === 'customers') {
+      setTab(urlTab);
+    }
+    if (urlSearch !== null) {
+      setSearch(urlSearch);
+    }
+  }, [urlTab, urlSearch]);
 
   const customerRows: PersonRow[] = useMemo(
     () =>
@@ -594,5 +607,19 @@ export default function CustomerAndStaffDetailsPage() {
         </form>
       </Modal>
     </AppShell>
+  );
+}
+
+export default function CustomerAndStaffDetailsPage() {
+  return (
+    <Suspense
+      fallback={
+        <AppShell title="Customer & Staff Details">
+          <div className="py-12 text-center text-sm text-slate-500">Loading details...</div>
+        </AppShell>
+      }
+    >
+      <CustomerAndStaffDetailsContent />
+    </Suspense>
   );
 }

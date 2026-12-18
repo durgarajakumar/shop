@@ -14,7 +14,6 @@ import {
   Settings,
   LogOut,
   Plus,
-  Search,
   Menu,
   X,
   Store,
@@ -28,6 +27,7 @@ import { apiFetch } from '@/lib/api';
 import { useAuth, UserRole } from '@/lib/auth-context';
 import { useTheme } from '@/lib/theme-context';
 import { useGlobalLoading } from '@/lib/loading-context';
+import { GlobalSearchBar } from '@/components/GlobalSearchBar';
 
 interface NavItem {
   href: string;
@@ -64,7 +64,6 @@ export function AppShell({
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
-  const [globalSearch, setGlobalSearch] = useState('');
   const [birthdays, setBirthdays] = useState<any[]>([]);
   const [notifOpen, setNotifOpen] = useState(false);
   const notifRef = useRef<HTMLDivElement>(null);
@@ -134,15 +133,6 @@ export function AppShell({
   }
 
   const visibleNav = NAV_ITEMS.filter((item) => item.roles.includes(user.role));
-
-  const handleSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (globalSearch.trim()) {
-      const target = `/products?search=${encodeURIComponent(globalSearch.trim())}`;
-      startNavigation(target);
-      router.push(target);
-    }
-  };
 
   return (
     <div className="h-screen overflow-hidden flex bg-[var(--bg-canvas)] text-[#0F172A] print:h-auto print:overflow-visible">
@@ -291,7 +281,7 @@ export function AppShell({
       {/* Main Workspace (Independent Vertical Scroll Container) */}
       <div className="flex-1 h-screen overflow-y-auto flex flex-col min-w-0 relative print:h-auto print:overflow-visible">
         {/* Top Bar (Scrolls naturally with page so sticky Search Bars anchor cleanly at top: 0) */}
-        <header className="no-print bg-white border-b border-slate-200 px-4 lg:px-6 py-3 flex items-center justify-between gap-4 relative z-30 shrink-0">
+        <header className="no-print bg-white border-b border-slate-200 px-4 lg:px-6 py-3 flex items-center justify-between gap-4 relative z-50 shrink-0">
           <div className="flex items-center gap-3">
             <button
               className="lg:hidden p-2 rounded-lg border border-slate-200 text-slate-700"
@@ -312,17 +302,8 @@ export function AppShell({
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
-            <form onSubmit={handleSearchSubmit} className="hidden md:flex items-center relative">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3" />
-              <input
-                type="text"
-                value={globalSearch}
-                onChange={(e) => setGlobalSearch(e.target.value)}
-                placeholder="Search SKU or product..."
-                className="pl-9 pr-3 py-1.5 w-56 rounded-lg border border-slate-200 bg-[var(--bg-canvas)] text-sm focus:bg-white focus:border-[var(--color-accent)] focus:outline-none"
-              />
-            </form>
+          <div className="flex items-center gap-2 sm:gap-3">
+            <GlobalSearchBar userRole={user.role} />
 
             {/* Minimal Birthday Notification Bell Next to Search */}
             <div className="relative" ref={notifRef}>

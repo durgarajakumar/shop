@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import {
   Search,
   ShoppingCart,
@@ -44,9 +45,11 @@ interface CartItem {
 
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
-export default function BillingPage() {
+function BillingContent() {
   const { user } = useAuth();
   const { shopSettings } = useTheme();
+  const searchParams = useSearchParams();
+  const targetInvoiceId = searchParams.get('invoiceId');
   const canBill = user?.role === 'ADMIN' || user?.role === 'STAFF';
   const searchInputRef = useRef<HTMLInputElement>(null);
 
@@ -98,6 +101,21 @@ export default function BillingPage() {
   useEffect(() => {
     loadPosData();
   }, [loadPosData]);
+
+  useEffect(() => {
+    if (!targetInvoiceId) return;
+    apiFetch(`/invoices/${targetInvoiceId}`)
+      .then((inv) => {
+        if (inv?._id) {
+          setTab('history');
+          setIsNewlyCreated(false);
+          setCompletedInvoice(inv);
+        }
+      })
+      .catch(() => {
+        // ignore if missing
+      });
+  }, [targetInvoiceId]);
 
   // Keyboard shortcuts: F2 (New Bill), F4 (Focus Product Search), Ctrl+P (Print Invoice)
   useEffect(() => {
@@ -1162,5 +1180,19 @@ export default function BillingPage() {
         </div>
       )}
     </AppShell>
+  );
+}
+
+export default function BillingPage() {
+  return (
+    <Suspense
+      fallback={
+        <AppShell title="Billing & Smart POS">
+          <div className="py-12 text-center text-sm text-slate-500">Loading billing workspace...</div>
+        </AppShell>
+      }
+    >
+      <BillingContent />
+    </Suspense>
   );
 }

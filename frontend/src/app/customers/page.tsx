@@ -74,6 +74,7 @@ function CustomersContent() {
   const { user } = useAuth();
   const searchParams = useSearchParams();
   const targetCustomerId = searchParams.get('customerId');
+  const urlSearchParam = searchParams.get('search');
   const canEdit = user?.role === 'ADMIN' || user?.role === 'STAFF';
 
   const [tab, setTab] = useState<'directory' | 'campaigns'>('directory');
@@ -145,6 +146,13 @@ function CustomersContent() {
   useEffect(() => {
     loadCustomers();
   }, [loadCustomers]);
+
+  useEffect(() => {
+    if (urlSearchParam !== null) {
+      setTab('directory');
+      setSearch(urlSearchParam);
+    }
+  }, [urlSearchParam]);
 
   const openHistory = useCallback(async (id: string) => {
     const data = await apiFetch(`/customers/${id}`);
